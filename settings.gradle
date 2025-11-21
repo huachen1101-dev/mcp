@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'mcp-demo'
+
+include 'mcp-demo-server'
+include 'mcp-demo-client'
+
+project(':mcp-demo-server').projectDir = file('mcp-demo-server')
+project(':mcp-demo-client').projectDir = file('mcp-demo-client')
+
+
+
+

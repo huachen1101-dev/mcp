@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP Demo Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #555;
+            margin-top: 20px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .status.success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .status.info {
+            background-color: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button.danger {
+            background-color: #dc3545;
+        }
+        button.danger:hover {
+            background-color: #c82333;
+        }
+        .tool-list, .resource-list {
+            list-style: none;
+            padding: 0;
+        }
+        .tool-item, .resource-item {
+            background: #f8f9fa;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+        }
+        .tool-form {
+            margin-top: 10px;
+        }
+        .form-group {
+            margin: 10px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>MCP Demo Client</h1>
+        
+        <div th:if="${isRegistered}" class="status success">
+            ✓ Client registered successfully
+            <div th:if="${clientId}">Client ID: <strong th:text="${clientId}"></strong></div>
+        </div>
+        <div th:unless="${isRegistered}" class="status error">
+            ✗ Client not registered
+        </div>
+        
+        <div sec:authorize="!isAuthenticated()" class="status info">
+            Please <a th:href="@{/oauth2/authorization/mcp}">login with OAuth2</a> to access MCP tools and resources.
+        </div>
+        
+        <div sec:authorize="isAuthenticated()">
+            <div class="status success">
+                ✓ Authenticated as: <span sec:authentication="name"></span>
+                <a th:href="@{/logout}" style="float: right;">
+                    <button class="danger">Logout</button>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div sec:authorize="isAuthenticated()" class="container">
+        <h2>Available Tools</h2>
+        <div th:if="${error}" class="status error" th:text="${error}"></div>
+        <ul class="tool-list" th:if="${tools}">
+            <li class="tool-item" th:each="tool : ${tools}">
+                <strong th:text="${tool.name}"></strong>
+                <div th:text="${tool.description}"></div>
+                <div class="tool-form">
+                    <form th:data-tool-name="${tool.name}" onsubmit="callTool(event, this)">
+                        <div class="form-group" th:if="${tool.inputSchema?.properties}">
+                            <div th:each="prop : ${tool.inputSchema.properties}">
+                                <label th:text="${prop.key}"></label>
+                                <input th:type="${prop.value.type == 'number' ? 'number' : 'text'}"
+                                       th:name="${prop.key}"
+                                       th:required="${#lists.contains(tool.inputSchema.required, prop.key)}"
+                                       th:value="${prop.value.enum ? '' : ''}">
+                            </div>
+                        </div>
+                        <button type="submit">Execute</button>
+                    </form>
+                    <div class="result" style="display: none;" id="result-${tool.name}"></div>
+                </div>
+            </li>
+        </ul>
+    </div>
+
+    <div sec:authorize="isAuthenticated()" class="container">
+        <h2>Available Resources</h2>
+        <ul class="resource-list" th:if="${resources}">
+            <li class="resource-item" th:each="resource : ${resources}">
+                <strong th:text="${resource.name}"></strong>
+                <div th:text="${resource.description}"></div>
+                <div th:text="'URI: ' + ${resource.uri}"></div>
+                <button th:onclick="'readResource(\'' + ${resource.uri} + '\')'">Read Resource</button>
+                <div class="result" style="display: none;" th:id="'resource-' + ${resource.uri}"></div>
+            </li>
+        </ul>
+    </div>
+
+    <script>
+        function callTool(event, form) {
+            event.preventDefault();
+            const toolName = form.getAttribute('data-tool-name');
+            const formData = new FormData(form);
+            const arguments = {};
+            for (let [key, value] of formData.entries()) {
+                arguments[key] = isNaN(value) ? value : parseFloat(value);
+            }
+            
+            fetch('/api/tools/call', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    toolName: toolName,
+                    arguments: arguments
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                const resultDiv = document.getElementById('result-' + toolName);
+                resultDiv.style.display = 'block';
+                resultDiv.textContent = JSON.stringify(data, null, 2);
+            })
+            .catch(error => {
+                const resultDiv = document.getElementById('result-' + toolName);
+                resultDiv.style.display = 'block';
+                resultDiv.textContent = 'Error: ' + error.message;
+            });
+        }
+        
+        function readResource(uri) {
+            const resultDiv = document.getElementById('resource-' + uri);
+            resultDiv.style.display = 'block';
+            resultDiv.textContent = 'Loading...';
+            
+            fetch('/api/resources/read?uri=' + encodeURIComponent(uri))
+                .then(response => response.json())
+                .then(data => {
+                    resultDiv.textContent = JSON.stringify(data, null, 2);
+                })
+                .catch(error => {
+                    resultDiv.textContent = 'Error: ' + error.message;
+                });
+        }
+    </script>
+</body>
+</html>
+
