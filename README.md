@@ -91,36 +91,6 @@ The demo consists of two Spring Boot applications:
 
 4. Open your browser and navigate to `http://localhost:8081`
 
-## Usage
-
-### Workflow
-
-1. **Client Startup**: The client automatically sends a Dynamic Client Registration request to the server's `/register` endpoint.
-
-2. **Registration**: The server responds with `client_id` and `client_secret`, which the client stores for OAuth flows.
-
-3. **User Authorization**: When you access the client web UI and click login, you'll be redirected to the server's OAuth authorization endpoint.
-
-4. **Login**: Log in with the default credentials (`user`/`password`).
-
-5. **Token Exchange**: After successful login, the client exchanges the authorization code for an access token.
-
-6. **MCP Interaction**: The client can now make authenticated requests to the MCP server to:
-   - List available tools
-   - Execute tools
-   - List available resources
-   - Read resources
-
-### Using the Web UI
-
-1. **Registration Status**: Check if the client has successfully registered with the server.
-
-2. **Authentication**: Click "Login with OAuth2" to start the OAuth flow.
-
-3. **Tools**: After authentication, you'll see available tools. Fill in the required parameters and click "Execute" to run them.
-
-4. **Resources**: View available resources and click "Read Resource" to fetch their content.
-
 ### API Endpoints
 
 #### Server Endpoints
@@ -182,28 +152,6 @@ The demo consists of two Spring Boot applications:
 - Creating federated MCP server networks
 - Scenarios requiring OAuth2-based authorization for MCP resources
 - Systems where manual client pre-registration is not desirable
-
-### How It Works
-
-1. **Client Startup**: Client sends DCR request to server's `/register` endpoint with client metadata (redirect URIs, grant types, scopes, etc.).
-
-2. **Registration**: Server validates the request, generates `client_id` and `client_secret`, stores the client registration, and returns credentials to the client.
-
-3. **User Authorization**: Client redirects user to server's `/oauth2/authorize` endpoint with the registered `client_id` and PKCE parameters.
-
-4. **Token Exchange**: After user authentication, server redirects back with authorization code. Client exchanges code for access token using `client_id` and `client_secret`.
-
-5. **MCP Communication**: Client sends authenticated MCP JSON-RPC requests to `/mcp` endpoint with Bearer token in Authorization header.
-
-6. **Resource Access**: Server validates token and processes MCP requests (tools execution, resource reading, etc.).
-
-### Benefits
-
-- **No Manual Pre-registration**: Clients can register themselves without administrator intervention
-- **Standardized Security**: Uses OAuth 2.1 with PKCE for secure authorization flows
-- **Dynamic Scalability**: New clients can be added without server configuration changes
-- **Interoperability**: Follows MCP and OAuth standards for ecosystem compatibility
-- **Flexibility**: Supports multiple clients with different configurations
 
 ### Security Considerations
 
