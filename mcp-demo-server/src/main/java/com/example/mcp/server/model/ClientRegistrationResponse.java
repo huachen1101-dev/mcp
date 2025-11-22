@@ -38,4 +38,3 @@ public class ClientRegistrationResponse {
     @JsonProperty("scope")
     private String scope;
 }
-

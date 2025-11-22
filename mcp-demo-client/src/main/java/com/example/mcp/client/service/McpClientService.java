@@ -54,7 +54,17 @@ public class McpClientService {
                 return authorizedClient.getAccessToken().getTokenValue();
             }
         }
-        throw new IllegalStateException("No access token available");
+        // Try to load OAuth2 client using principal name even if not OAuth2AuthenticationToken
+        if (authentication != null && authentication.isAuthenticated()) {
+            String principalName = authentication.getName();
+            OAuth2AuthorizedClient authorizedClient = authorizedClientService.loadAuthorizedClient(
+                    "mcp", principalName);
+            
+            if (authorizedClient != null && authorizedClient.getAccessToken() != null) {
+                return authorizedClient.getAccessToken().getTokenValue();
+            }
+        }
+        throw new IllegalStateException("No access token available. Please log in using OAuth2 to access MCP resources.");
     }
 
     private McpResponse sendRequest(McpRequest request) {

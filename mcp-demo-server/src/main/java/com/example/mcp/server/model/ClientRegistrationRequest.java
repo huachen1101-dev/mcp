@@ -28,4 +28,3 @@ public class ClientRegistrationRequest {
     @JsonProperty("client_uri")
     private String clientUri;
 }
-

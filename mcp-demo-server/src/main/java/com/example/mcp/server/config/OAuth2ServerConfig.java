@@ -18,7 +18,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
@@ -35,6 +35,8 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Configuration
@@ -47,6 +49,16 @@ public class OAuth2ServerConfig {
         OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = new OAuth2AuthorizationServerConfigurer();
         
         http
+                .securityMatcher(
+                        "/oauth2/**",
+                        "/userinfo",
+                        "/connect/logout",
+                        "/.well-known/openid-configuration"
+                )
+                .csrf((csrf) -> csrf.disable())
+                .authorizeHttpRequests((authorize) -> authorize
+                        .anyRequest().authenticated()
+                )
                 .with(authorizationServerConfigurer, (configurer) -> configurer
                         .oidc(Customizer.withDefaults())) // Enable OpenID Connect 1.0
                 // Redirect to the login page when not authenticated from the
@@ -56,10 +68,7 @@ public class OAuth2ServerConfig {
                                 new LoginUrlAuthenticationEntryPoint("/login"),
                                 new MediaTypeRequestMatcher(MediaType.TEXT_HTML)
                         )
-                )
-                // Accept access tokens for User Info and/or Client Registration
-                .oauth2ResourceServer((resourceServer) -> resourceServer
-                        .jwt(Customizer.withDefaults()));
+                );
 
         return http.build();
     }
@@ -69,6 +78,7 @@ public class OAuth2ServerConfig {
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
         http
                 .securityMatcher("/mcp/**")
+                .csrf((csrf) -> csrf.disable())
                 .authorizeHttpRequests((authorize) -> authorize
                         .anyRequest().authenticated()
                 )
@@ -88,6 +98,7 @@ public class OAuth2ServerConfig {
                         .requestMatchers("/login", "/error").permitAll()
                         .anyRequest().authenticated()
                 )
+                .csrf((csrf) -> csrf.disable())
                 .formLogin(Customizer.withDefaults());
 
         return http.build();
@@ -106,8 +117,25 @@ public class OAuth2ServerConfig {
 
     @Bean
     public RegisteredClientRepository registeredClientRepository() {
-        // This will be populated dynamically by the client registration endpoint
-        return new InMemoryRegisteredClientRepository();
+        return new RegisteredClientRepository() {
+            Map<String, RegisteredClient> idMap = new HashMap<>();
+            Map<String, RegisteredClient> clientIdMap = new HashMap<>();
+            @Override
+            public RegisteredClient findById(String id) {
+                return idMap.get(id);
+            }
+
+            @Override
+            public RegisteredClient findByClientId(String clientId) {
+                return clientIdMap.get(clientId);
+            }
+
+            @Override
+            public void save(RegisteredClient registeredClient) {
+                idMap.put(registeredClient.getId(), registeredClient);
+                clientIdMap.put(registeredClient.getClientId(), registeredClient);
+            }
+        };
     }
 
     @Bean

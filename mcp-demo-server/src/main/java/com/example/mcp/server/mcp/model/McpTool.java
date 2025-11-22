@@ -19,4 +19,3 @@ public class McpTool {
     @JsonProperty("inputSchema")
     private Map<String, Object> inputSchema;
 }
-

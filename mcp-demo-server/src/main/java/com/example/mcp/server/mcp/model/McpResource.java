@@ -18,4 +18,3 @@ public class McpResource {
     @JsonProperty("mimeType")
     private String mimeType;
 }
-

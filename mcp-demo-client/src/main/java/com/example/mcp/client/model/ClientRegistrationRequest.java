@@ -31,4 +31,3 @@ public class ClientRegistrationRequest {
     @JsonProperty("client_name")
     private String clientName;
 }
-

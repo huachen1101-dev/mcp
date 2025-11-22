@@ -13,7 +13,18 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.PkceParameterNames;
 import org.springframework.security.web.SecurityFilterChain;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 
 @Configuration
 @EnableWebSecurity
@@ -43,7 +54,6 @@ public class OAuth2ClientConfig {
                 .clientSecret(registrationResponse.getClientSecret())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
                 .redirectUri(registrationResponse.getRedirectUris()[0])
                 .scope(registrationResponse.getScope().split("\\s+"))
                 .authorizationUri(issuerUri + "/oauth2/authorize")
@@ -63,18 +73,100 @@ public class OAuth2ClientConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            ClientRegistrationRepository clientRegistrationRepository) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/error", "/webjars/**").permitAll()
+                        .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2
-                        .loginPage("/oauth2/authorization/mcp")
                         .defaultSuccessUrl("/", true)
+                        .authorizationEndpoint(authorizationEndpoint -> authorizationEndpoint
+                                .authorizationRequestResolver(
+                                        new PkceAuthorizationRequestResolver(
+                                                clientRegistrationRepository,
+                                                "/oauth2/authorization"
+                                        )
+                                )
+                        )
                 );
 
         return http.build();
+    }
+
+    private static class PkceAuthorizationRequestResolver implements OAuth2AuthorizationRequestResolver {
+        private final OAuth2AuthorizationRequestResolver defaultResolver;
+        private static final SecureRandom secureRandom = new SecureRandom();
+
+        public PkceAuthorizationRequestResolver(
+                ClientRegistrationRepository clientRegistrationRepository,
+                String authorizationRequestBaseUri) {
+            this.defaultResolver = new DefaultOAuth2AuthorizationRequestResolver(
+                    clientRegistrationRepository,
+                    authorizationRequestBaseUri
+            );
+        }
+
+        @Override
+        public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
+            return resolve(request, null);
+        }
+
+        @Override
+        public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientRegistrationId) {
+            // Extract registration ID from request path if not provided
+            if (clientRegistrationId == null) {
+                String requestPath = request.getRequestURI();
+                if (requestPath != null && requestPath.startsWith("/oauth2/authorization/")) {
+                    String[] pathParts = requestPath.split("/");
+                    if (pathParts.length >= 4) {
+                        clientRegistrationId = pathParts[3];
+                    }
+                }
+            }
+            
+            OAuth2AuthorizationRequest authorizationRequest = defaultResolver.resolve(request, clientRegistrationId);
+            if (authorizationRequest != null) {
+                // Ensure PKCE parameters are included
+                Map<String, Object> additionalParameters = new HashMap<>(authorizationRequest.getAdditionalParameters());
+                if (!additionalParameters.containsKey(PkceParameterNames.CODE_CHALLENGE) && 
+                    !additionalParameters.containsKey(PkceParameterNames.CODE_CHALLENGE_METHOD)) {
+                    // Generate PKCE code verifier and challenge
+                    String codeVerifier = generateCodeVerifier();
+                    String codeChallenge = generateCodeChallenge(codeVerifier);
+                    additionalParameters.put(PkceParameterNames.CODE_CHALLENGE, codeChallenge);
+                    additionalParameters.put(PkceParameterNames.CODE_CHALLENGE_METHOD, "S256");
+                    // Store code_verifier in the authorization request's attributes
+                    // Spring Security will store this in the session and retrieve it during token exchange
+                    Map<String, Object> attributes = new HashMap<>(authorizationRequest.getAttributes());
+                    attributes.put(PkceParameterNames.CODE_VERIFIER, codeVerifier);
+                    return OAuth2AuthorizationRequest.from(authorizationRequest)
+                            .additionalParameters(additionalParameters)
+                            .attributes(attributes)
+                            .build();
+                }
+            }
+            return authorizationRequest;
+        }
+
+        private String generateCodeVerifier() {
+            byte[] codeVerifierBytes = new byte[32];
+            secureRandom.nextBytes(codeVerifierBytes);
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(codeVerifierBytes);
+        }
+
+        private String generateCodeChallenge(String codeVerifier) {
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                byte[] hash = digest.digest(codeVerifier.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException("Failed to generate code challenge", e);
+            }
+        }
     }
 }
 

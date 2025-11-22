@@ -16,7 +16,7 @@ The demo consists of two Spring Boot applications:
 - **Spring Security** with OAuth2 Authorization Server and Client support
 - **JSON-RPC 2.0** (MCP protocol foundation)
 - **Thymeleaf** (for web UI)
-- **Gradle** 8.11.1 (for dependency management)
+- **Gradle** 8.14.3 (for dependency management)
 
 ## Features
 
@@ -42,7 +42,7 @@ The demo consists of two Spring Boot applications:
 ### Prerequisites
 
 - JDK 25
-- Gradle 8.11.1 or higher (or use the included Gradle Wrapper)
+- Gradle 8.14.3 or higher (or use the included Gradle Wrapper)
 
 ### Running the Server
 

@@ -31,4 +31,3 @@ public class McpResponse {
         private Object data;
     }
 }
-

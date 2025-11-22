@@ -49,8 +49,9 @@ dependencies {
     // Nimbus JWT
     implementation 'com.nimbusds:nimbus-jose-jwt:9.40'
     
-    compileOnly 'org.projectlombok:lombok'
-    //annotationProcessor 'org.projectlombok:lombok:1.18.40'
+    // Lombok (1.18.40+ supports JDK 25)
+    compileOnly 'org.projectlombok:lombok:1.18.40'
+    annotationProcessor 'org.projectlombok:lombok:1.18.40'
     
     // Spring Boot Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

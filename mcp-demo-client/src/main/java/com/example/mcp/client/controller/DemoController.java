@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -42,15 +43,25 @@ public class DemoController {
         }
         
         if (authentication != null && authentication.isAuthenticated()) {
-            try {
-                Map<String, Object> tools = mcpClientService.listTools();
-                model.addAttribute("tools", tools.get("tools"));
-                
-                Map<String, Object> resources = mcpClientService.listResources();
-                model.addAttribute("resources", resources.get("resources"));
-            } catch (Exception e) {
-                logger.error("Error fetching tools/resources", e);
-                model.addAttribute("error", "Failed to fetch tools/resources: " + e.getMessage());
+            // Check if user has OAuth2 token (only OAuth2 login provides access tokens for MCP)
+            boolean hasOAuth2Token = authentication instanceof OAuth2AuthenticationToken;
+            model.addAttribute("hasOAuth2Token", hasOAuth2Token);
+            
+            if (hasOAuth2Token) {
+                try {
+                    Map<String, Object> tools = mcpClientService.listTools();
+                    model.addAttribute("tools", tools.get("tools"));
+                    
+                    Map<String, Object> resources = mcpClientService.listResources();
+                    model.addAttribute("resources", resources.get("resources"));
+                } catch (Exception e) {
+                    logger.error("Error fetching tools/resources", e);
+                    model.addAttribute("error", "Failed to fetch tools/resources: " + e.getMessage());
+                }
+            } else {
+                // User logged in via form login - no OAuth2 token available
+                model.addAttribute("oauth2Required", true);
+                model.addAttribute("error", "MCP resources require OAuth2 authentication. Please log in using OAuth2.");
             }
         }
         
