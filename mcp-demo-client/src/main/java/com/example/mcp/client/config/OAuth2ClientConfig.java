@@ -84,6 +84,7 @@ public class OAuth2ClientConfig {
             ClientRegistrationRepository clientRegistrationRepository,
             HttpSessionOAuth2AuthorizationRequestRepository authorizationRequestRepository) throws Exception {
         http
+                .csrf((csrf) -> csrf.disable())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/error", "/webjars/**").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
