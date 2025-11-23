@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.PkceParameterNames;
@@ -73,14 +74,23 @@ public class OAuth2ClientConfig {
     }
 
     @Bean
+    public HttpSessionOAuth2AuthorizationRequestRepository authorizationRequestRepository() {
+        return new HttpSessionOAuth2AuthorizationRequestRepository();
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            ClientRegistrationRepository clientRegistrationRepository) throws Exception {
+            ClientRegistrationRepository clientRegistrationRepository,
+            HttpSessionOAuth2AuthorizationRequestRepository authorizationRequestRepository) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/", "/error", "/webjars/**").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                         .anyRequest().authenticated()
+                )
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.IF_REQUIRED)
                 )
                 .oauth2Login(oauth2 -> oauth2
                         .defaultSuccessUrl("/", true)
@@ -91,6 +101,7 @@ public class OAuth2ClientConfig {
                                                 "/oauth2/authorization"
                                         )
                                 )
+                                .authorizationRequestRepository(authorizationRequestRepository)
                         )
                 );
 
@@ -130,22 +141,37 @@ public class OAuth2ClientConfig {
             
             OAuth2AuthorizationRequest authorizationRequest = defaultResolver.resolve(request, clientRegistrationId);
             if (authorizationRequest != null) {
-                // Ensure PKCE parameters are included
                 Map<String, Object> additionalParameters = new HashMap<>(authorizationRequest.getAdditionalParameters());
-                if (!additionalParameters.containsKey(PkceParameterNames.CODE_CHALLENGE) && 
-                    !additionalParameters.containsKey(PkceParameterNames.CODE_CHALLENGE_METHOD)) {
+                Map<String, Object> attributes = new HashMap<>(authorizationRequest.getAttributes());
+                
+                // Ensure code_verifier is always in attributes (required for token exchange)
+                // If it's not present, generate new PKCE parameters
+                if (!attributes.containsKey(PkceParameterNames.CODE_VERIFIER)) {
                     // Generate PKCE code verifier and challenge
                     String codeVerifier = generateCodeVerifier();
                     String codeChallenge = generateCodeChallenge(codeVerifier);
+                    
+                    // Add PKCE parameters to the request
                     additionalParameters.put(PkceParameterNames.CODE_CHALLENGE, codeChallenge);
                     additionalParameters.put(PkceParameterNames.CODE_CHALLENGE_METHOD, "S256");
-                    // Store code_verifier in the authorization request's attributes
-                    // Spring Security will store this in the session and retrieve it during token exchange
-                    Map<String, Object> attributes = new HashMap<>(authorizationRequest.getAttributes());
+                    
+                    // Store code_verifier in attributes - Spring Security will store this in the session
+                    // and retrieve it during token exchange
                     attributes.put(PkceParameterNames.CODE_VERIFIER, codeVerifier);
+                    
                     return OAuth2AuthorizationRequest.from(authorizationRequest)
                             .additionalParameters(additionalParameters)
                             .attributes(attributes)
+                            .build();
+                } else if (!additionalParameters.containsKey(PkceParameterNames.CODE_CHALLENGE)) {
+                    // If code_verifier exists but challenge doesn't, regenerate challenge from verifier
+                    String codeVerifier = (String) attributes.get(PkceParameterNames.CODE_VERIFIER);
+                    String codeChallenge = generateCodeChallenge(codeVerifier);
+                    additionalParameters.put(PkceParameterNames.CODE_CHALLENGE, codeChallenge);
+                    additionalParameters.put(PkceParameterNames.CODE_CHALLENGE_METHOD, "S256");
+                    
+                    return OAuth2AuthorizationRequest.from(authorizationRequest)
+                            .additionalParameters(additionalParameters)
                             .build();
                 }
             }

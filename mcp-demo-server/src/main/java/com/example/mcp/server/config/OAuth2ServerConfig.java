@@ -57,10 +57,15 @@ public class OAuth2ServerConfig {
                 )
                 .csrf((csrf) -> csrf.disable())
                 .authorizeHttpRequests((authorize) -> authorize
+//                        .requestMatchers("/userinfo").authenticated()
+                        .requestMatchers("/userinfo").hasAuthority("SCOPE_profile")
                         .anyRequest().authenticated()
                 )
                 .with(authorizationServerConfigurer, (configurer) -> configurer
                         .oidc(Customizer.withDefaults())) // Enable OpenID Connect 1.0
+                // Configure resource server for /userinfo endpoint to accept JWT tokens
+                .oauth2ResourceServer((resourceServer) -> resourceServer
+                        .jwt(Customizer.withDefaults()))
                 // Redirect to the login page when not authenticated from the
                 // authorization endpoint
                 .exceptionHandling((exceptions) -> exceptions
@@ -183,7 +188,7 @@ public class OAuth2ServerConfig {
     @Bean
     public ClientSettings clientSettings() {
         return ClientSettings.builder()
-                .requireProofKey(true) // Enable PKCE
+                .requireProofKey(true) // REQUIRED for OAuth 2.1
                 .requireAuthorizationConsent(true)
                 .build();
     }

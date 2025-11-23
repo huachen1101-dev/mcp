@@ -147,7 +147,7 @@
                                 <input th:type="${prop.value.type == 'number' ? 'number' : 'text'}"
                                        th:name="${prop.key}"
                                        th:required="${#lists.contains(tool.inputSchema.required, prop.key)}"
-                                       th:value="${prop.value.enum ? '' : ''}">
+                                       th:value="${prop.value}">
                             </div>
                         </div>
                         <button type="submit">Execute</button>
@@ -164,8 +164,9 @@
             <li class="resource-item" th:each="resource : ${resources}">
                 <strong th:text="${resource.name}"></strong>
                 <div th:text="${resource.description}"></div>
-                <div th:text="'URI: ' + ${resource.uri}"></div>
-                <button th:onclick="'readResource(\'' + ${resource.uri} + '\')'">Read Resource</button>
+                <div th:text="'URI: ' + ${resource.uri}"></div>     
+                <hidden th:value="${resource.uri}"></hidden>           
+                <button th:onclick="'readResource()'">Read Resource</button>
                 <div class="result" style="display: none;" th:id="'resource-' + ${resource.uri}"></div>
             </li>
         </ul>
